@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HostelPulse AI — Smart Hostel Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .glass { background: rgba(17, 24, 39, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col md:flex-row">
+
+  <!-- Sidebar -->
+  <aside class="w-full md:w-64 bg-slate-900 border-b md:border-b-0 md:border-r border-slate-800 p-5 flex flex-col justify-between shrink-0">
+    <div>
+      <div class="flex items-center gap-3 mb-8">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-bold flex items-center justify-center text-lg">HP</div>
+        <div>
+          <h1 class="font-bold text-base leading-tight">HostelPulse <span class="text-amber-400">AI</span></h1>
+          <p class="text-xs text-slate-400">ABESEC Hostel Edition</p>
+        </div>
+      </div>
+
+      <nav class="space-y-1.5" id="nav-links">
+        <button onclick="switchTab('student')" data-tab="student" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          Student Snap-to-Ticket
+        </button>
+        <button onclick="switchTab('warden')" data-tab="warden" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-100">
+          Warden Dashboard <span id="open-count-badge" class="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-red-500/20 text-red-400">3</span>
+        </button>
+        <button onclick="switchTab('mess')" data-tab="mess" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-100">
+          Mess Waste Predictor
+        </button>
+        <button onclick="switchTab('health')" data-tab="health" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-100">
+          TDS & AQI Health Alerts
+        </button>
+      </nav>
+    </div>
+
+    <div class="mt-8 pt-5 border-t border-slate-800">
+      <label class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Gemini API Key (Optional)</label>
+      <input id="api-key-input" type="password" placeholder="AIza... (blank = Demo Mode)" class="mt-2 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+      <p class="text-[10px] text-slate-500 mt-1.5">Uses live <code>gemini-3.8-flash</code> vision when provided, or instant smart simulation if blank.</p>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 p-5 md:p-8 overflow-y-auto">
+
+    <!-- Top Live Status Banner -->
+    <div class="mb-6 rounded-xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700/70 p-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-4 text-sm">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span class="text-slate-400">Water TDS:</span>
+          <span class="font-semibold text-amber-300">428 ppm (Hard — RO Check Due)</span>
+        </div>
+        <div class="hidden sm:block text-slate-600">|</div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-400 animate-pulse"></span>
+          <span class="text-slate-400">Ghaziabad AQI:</span>
+          <span class="font-semibold text-red-300">312 (Very Poor)</span>
+        </div>
+      </div>
+      <div class="text-xs bg-slate-950/70 px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300">
+        AI Tip: Use filtered water for washing; shift outdoor runs indoors/post-8 AM today.
+      </div>
+    </div>
+
+    <!-- TAB 1: STUDENT SNAP-TO-TICKET -->
+    <section id="tab-student" class="tab-panel space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold">Snap-to-Ticket AI Scanner</h2>
+        <p class="text-slate-400 text-sm mt-1">Upload a photo of any hostel issue. Gemini AI auto-categorises, scores urgency, and pushes it straight to the Warden Dashboard.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Upload Card -->
+        <div class="glass rounded-2xl p-6 space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-slate-400">Hostel Block</label>
+              <select id="ticket-block" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+                <option>Boys Hostel A</option>
+                <option>Boys Hostel B</option>
+                <option>Girls Hostel</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Room Number</label>
+              <input id="ticket-room" type="text" value="204" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-400">Upload Issue Photo</label>
+            <input id="ticket-image" type="file" accept="image/*" class="mt-1 block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-500/20 file:text-amber-300 hover:file:bg-amber-500/30 cursor-pointer" />
+          </div>
+
+          <img id="image-preview" class="hidden w-full h-44 object-cover rounded-xl border border-slate-700" alt="Preview" />
+
+          <div>
+            <label class="text-xs text-slate-400">Optional Note</label>
+            <input id="ticket-note" type="text" placeholder="e.g., Ceiling fan making loud sparks" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          </div>
+
+          <button id="analyze-btn" onclick="analyzeIssue()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition">
+            Analyze with AI & Submit Ticket
+          </button>
+        </div>
+
+        <!-- AI Result Card -->
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-sm uppercase tracking-wider text-slate-400">Structured AI Output</h3>
+              <span id="ai-mode-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">Ready</span>
+            </div>
+            <div id="ai-output-box" class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-sm text-slate-300 font-mono whitespace-pre-wrap min-h-[220px]">
+{
+  "status": "Waiting for upload...",
+  "hint": "Upload any photo and click 'Analyze with AI & Submit Ticket'"
+}</div>
+          </div>
+          <p class="text-xs text-slate-500 mt-4">Every analysed ticket is automatically saved and pushed to the <button onclick="switchTab('warden')" class="text-amber-400 underline">Warden Dashboard</button>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: WARDEN DASHBOARD -->
+    <section id="tab-warden" class="tab-panel hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold">Warden Maintenance Dashboard</h2>
+          <p class="text-slate-400 text-sm mt-1">Prioritised queue auto-sorted by AI urgency level.</p>
+        </div>
+        <button onclick="resetDemoTickets()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Reset Demo Data</button>
+      </div>
+
+      <div class="glass rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-900/90 text-xs uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="px-5 py-3.5">Block / Room</th>
+                <th class="px-5 py-3.5">Category</th>
+                <th class="px-5 py-3.5">Urgency</th>
+                <th class="px-5 py-3.5">AI Summary</th>
+                <th class="px-5 py-3.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="tickets-table-body" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MESS WASTE PREDICTOR -->
+    <section id="tab-mess" class="tab-panel hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold">Mess Food Waste Predictor</h2>
+        <p class="text-slate-400 text-sm mt-1">Students mark attendance before meals. Kitchen adjusts cooking volume to save food and money.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h3 class="font-semibold text-base">Your Meal Toggle Today</h3>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <span class="text-sm font-medium">Breakfast (8:00 AM)</span>
+              <button onclick="toggleMeal('breakfast')" id="btn-breakfast" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Eating</button>
+            </div>
+            <div class="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <span class="text-sm font-medium">Lunch (1:00 PM)</span>
+              <button onclick="toggleMeal('lunch')" id="btn-lunch" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Eating</button>
+            </div>
+            <div class="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <span class="text-sm font-medium">Dinner (8:00 PM)</span>
+              <button onclick="toggleMeal('dinner')" id="btn-dinner" class="px-3 py-1 rounded-lg text-xs font-semibold bg-red-500/20 text-red-400 border border-red-500/30">Skipping</button>
+            </div>
+          </div>
+          <div class="pt-4 border-t border-slate-800 space-y-1">
+            <p class="text-xs text-slate-400">Projected Daily Hostel Savings</p>
+            <p id="savings-inr" class="text-2xl font-bold text-amber-400">₹4,680 / day</p>
+            <p id="savings-kg" class="text-xs text-emerald-400">~28.4 kg food waste prevented today</p>
+          </div>
+        </div>
+
+        <div class="glass rounded-2xl p-5 lg:col-span-2">
+          <h3 class="font-semibold text-base mb-4">Weekly Food Saved (kg) vs Skipped Plates</h3>
+          <canvas id="messChart" height="140"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: HEALTH ALERTS -->
+    <section id="tab-health" class="tab-panel hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold">Campus Health, Water TDS & AQI Monitor</h2>
+        <p class="text-slate-400 text-sm mt-1">Hyper-local environmental tracking for ABESEC Ghaziabad hostels.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="glass rounded-2xl p-6 space-y-3 border-l-4 border-l-amber-500">
+          <div class="flex justify-between items-center">
+            <h3 class="font-semibold text-lg">Hostel Water TDS</h3>
+            <span class="px-2.5 py-1 text-xs rounded-full bg-amber-500/20 text-amber-300 font-semibold">428 ppm</span>
+          </div>
+          <p class="text-sm text-slate-300">Groundwater hardness is above the ideal 150–300 ppm range. RO filter maintenance alert has been queued for Block A.</p>
+          <ul class="text-xs text-slate-400 list-disc pl-4 space-y-1 pt-2">
+            <li>Drink exclusively from chilled RO dispensers (TDS ~85 ppm).</li>
+            <li>Rinse hair/face with filtered water to reduce dryness & irritation.</li>
+          </ul>
+        </div>
+
+        <div class="glass rounded-2xl p-6 space-y-3 border-l-4 border-l-red-500">
+          <div class="flex justify-between items-center">
+            <h3 class="font-semibold text-lg">Ghaziabad AQI</h3>
+            <span class="px-2.5 py-1 text-xs rounded-full bg-red-500/20 text-red-300 font-semibold">312 — Very Poor</span>
+          </div>
+          <p class="text-sm text-slate-300">High PM2.5 particulate concentration detected around Bulandshahr Road Industrial Area.</p>
+          <ul class="text-xs text-slate-400 list-disc pl-4 space-y-1 pt-2">
+            <li>Avoid heavy outdoor cardio/sprints during early morning smog.</li>
+            <li>Keep hostel windows closed between 6:00 PM and 9:00 AM.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const DEFAULT_TICKETS = [
+      { id: 1, block: 'Boys Hostel A', room: '204', category: 'Electrical', urgency: 'Critical', summary: 'Ceiling fan sparking intermittently; risk of short circuit.', resolved: false },
+      { id: 2, block: 'Girls Hostel', room: '112', category: 'Plumbing', urgency: 'High', summary: 'Washbasin pipe leaking continuously near corridor floor.', resolved: false },
+      { id: 3, block: 'Boys Hostel B', room: '309', category: 'Wi-Fi', urgency: 'Medium', summary: 'Floor router blinking red LOS light; no connectivity.', resolved: false }
+    ];
+
+    let tickets = JSON.parse(localStorage.getItem('hp_tickets')) || DEFAULT_TICKETS;
+    let meals = JSON.parse(localStorage.getItem('hp_meals')) || { breakfast: true, lunch: true, dinner: false };
+    let selectedBase64 = null;
+    let selectedMime = 'image/jpeg';
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.className = 'nav-btn w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-100';
+      });
+      const active = document.querySelector(`[data-tab="${tab}"]`);
+      active.className = 'nav-btn w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20';
+    }
+
+    document.getElementById('ticket-image').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      selectedMime = file.type || 'image/jpeg';
+      const reader = new FileReader();
+      reader.onload = () => {
+        const preview = document.getElementById('image-preview');
+        preview.src = reader.result;
+        preview.classList.remove('hidden');
+        selectedBase64 = reader.result.split(',')[1];
+      };
+      reader.readAsDataURL(file);
+    });
+
+    async function analyzeIssue() {
+      const btn = document.getElementById('analyze-btn');
+      const output = document.getElementById('ai-output-box');
+      const badge = document.getElementById('ai-mode-badge');
+      const apiKey = document.getElementById('api-key-input').value.trim();
+      const block = document.getElementById('ticket-block').value;
+      const room = document.getElementById('ticket-room').value || 'Unknown';
+      const note = document.getElementById('ticket-note').value.trim();
+
+      btn.disabled = true;
+      btn.textContent = 'Analyzing with AI...';
+      badge.textContent = 'Processing...';
+
+      let result;
+      try {
+        if (apiKey && selectedBase64) {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: `Analyze this college hostel maintenance issue image (student note: "${note}"). Return ONLY valid JSON with keys: category (Electrical/Plumbing/Housekeeping/Wi-Fi/Furniture), urgency (Critical/High/Medium/Low), summary (one crisp sentence).` },
+                  { inlineData: { mimeType: selectedMime, data: selectedBase64 } }
+                ]
+              }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          });
+          const data = await res.json();
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+          result = JSON.parse(text);
+          badge.textContent = 'Live Gemini AI';
+        } else {
+          await new Promise(r => setTimeout(r, 700));
+          const lower = note.toLowerCase();
+          result = {
+            category: lower.includes('pipe') || lower.includes('water') ? 'Plumbing' : lower.includes('wifi') || lower.includes('net') ? 'Wi-Fi' : lower.includes('clean') || lower.includes('mess') ? 'Housekeeping' : 'Electrical',
+            urgency: lower.includes('spark') || lower.includes('shock') || lower.includes('leak') ? 'Critical' : 'High',
+            summary: note || `Detected maintenance issue in ${block}, Room ${room}. Recommended immediate inspection.`
+          };
+          badge.textContent = 'Smart Demo Mode';
+        }
+      } catch (err) {
+        result = {
+          category: 'Electrical',
+          urgency: 'High',
+          summary: note || `Issue logged for ${block}, Room ${room} (offline fallback active).`
+        };
+        badge.textContent = 'Fallback Mode';
+      }
+
+      const newTicket = { id: Date.now(), block, room, ...result, resolved: false };
+      tickets.unshift(newTicket);
+      localStorage.setItem('hp_tickets', JSON.stringify(tickets));
+      output.textContent = JSON.stringify(newTicket, null, 2);
+      renderTickets();
+      btn.disabled = false;
+      btn.textContent = 'Analyze with AI & Submit Ticket';
+    }
+
+    function renderTickets() {
+      const tbody = document.getElementById('tickets-table-body');
+      const rank = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+      const sorted = [...tickets].sort((a, b) => (a.resolved - b.resolved) || ((rank[a.urgency] ?? 9) - (rank[b.urgency] ?? 9)));
+      const openCount = tickets.filter(t => !t.resolved).length;
+      document.getElementById('open-count-badge').textContent = openCount;
+
+      tbody.innerHTML = sorted.map(t => {
+        const badgeColor = t.urgency === 'Critical' ? 'bg-red-500/20 text-red-400 border-red-500/30'
+          : t.urgency === 'High' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+          : 'bg-sky-500/20 text-sky-300 border-sky-500/30';
+        return `
+          <tr class="${t.resolved ? 'opacity-45' : 'hover:bg-slate-800/40'}">
+            <td class="px-5 py-3.5 font-medium">${t.block}<div class="text-xs text-slate-400">Room ${t.room}</div></td>
+            <td class="px-5 py-3.5 text-slate-300">${t.category}</td>
+            <td class="px-5 py-3.5"><span class="px-2.5 py-0.5 text-xs rounded-full border ${badgeColor}">${t.urgency}</span></td>
+            <td class="px-5 py-3.5 text-slate-300 max-w-xs">${t.summary}</td>
+            <td class="px-5 py-3.5 text-right">
+              ${t.resolved
+                ? '<span class="text-xs text-emerald-400 font-medium">Resolved</span>'
+                : `<button onclick="resolveTicket(${t.id})" class="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-medium border border-emerald-500/30">Mark Resolved</button>`}
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function resolveTicket(id) {
+      tickets = tickets.map(t => t.id === id ? { ...t, resolved: true } : t);
+      localStorage.setItem('hp_tickets', JSON.stringify(tickets));
+      renderTickets();
+    }
+
+    function resetDemoTickets() {
+      tickets = [...DEFAULT_TICKETS];
+      localStorage.setItem('hp_tickets', JSON.stringify(tickets));
+      renderTickets();
+    }
+
+    function toggleMeal(meal) {
+      meals[meal] = !meals[meal];
+      localStorage.setItem('hp_meals', JSON.stringify(meals));
+      renderMeals();
+    }
+
+    function renderMeals() {
+      let skipped = 0;
+      ['breakfast', 'lunch', 'dinner'].forEach(m => {
+        const btn = document.getElementById('btn-' + m);
+        if (meals[m]) {
+          btn.textContent = 'Eating';
+          btn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+        } else {
+          skipped++;
+          btn.textContent = 'Skipping';
+          btn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-red-500/20 text-red-400 border border-red-500/30';
+        }
+      });
+      const baseSkip = 120 + skipped * 18;
+      document.getElementById('savings-inr').textContent = `₹${(baseSkip * 32).toLocaleString('en-IN')} / day`;
+      document.getElementById('savings-kg').textContent = `~${(baseSkip * 0.21).toFixed(1)} kg food waste prevented today`;
+    }
+
+    new Chart(document.getElementById('messChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        datasets: [
+          { label: 'Food Saved (kg)', data: [22, 19, 25, 28, 34, 41, 38], backgroundColor: 'rgba(245, 158, 11, 0.75)', borderRadius: 6 },
+          { label: 'Skipped Plates', data: [95, 88, 112, 126, 152, 184, 170], backgroundColor: 'rgba(56, 189, 248, 0.45)', borderRadius: 6 }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#cbd5e1' } } },
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+        }
+      }
+    });
+
+    renderTickets();
+    renderMeals();
+  </script>
+</body>
+</html>
